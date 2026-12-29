@@ -1,1 +1,87 @@
-# invisible-shield
+# Invisible Shield — Native Kotlin Android Application
+
+**Invisible Shield** is a native Kotlin Android security scanner with a **Xiaomi Redmi Security Scanner-style automatic post-install result experience**, built using real Android SDK APIs, Room, WorkManager (expedited jobs + 15-minute package diff), BroadcastReceiver, NotificationManager, and Jetpack Compose Material 3.
+
+> **Honest Build & Testing Note:** This project was generated inside a cloud web container without JDK, Gradle, Android SDK, or a physical Redmi smartphone. No fake APK binary is bundled here, and every physical-device test — including Xiaomi Redmi / HyperOS / MIUI checks — is explicitly labeled **NOT TESTED**.
+
+## Automatic Post-Install Result Flow (Redmi-Style UX)
+
+Whenever a new app is installed or updated:
+1. `PackageEventReceiver` (static manifest receiver + dynamic receiver inside `PackageMonitorService`) detects `ACTION_PACKAGE_ADDED` / `ACTION_PACKAGE_REPLACED`.
+2. An immediate `"Scanning new app…"` notification appears and an **expedited** `ScanPackageWorker` runs genuine `PackageManager` & X.509 signing checks.
+3. Immediately after the scan finishes, a heads-up notification posts one of three results:
+   - **SAFE** (green — `LOW_RISK`, with explicit reminder that low risk is not a guarantee of safety)
+   - **NOT SURE** (amber — `UNCERTAIN`, automatically added to the Quarantine Review Queue)
+   - **RISKY** (red — `HIGH_RISK`, urgent warning with Uninstall & App Settings options)
+4. Tapping the notification opens the dedicated full-screen **`ScanResultActivity`** showing the color-coded result banner, actual permission findings, signing certificate info, all 12 security checks (`PASSED` / `WARNING` / `FAILED` / `NOT CHECKED`), and genuine Android actions.
+5. Invisible Shield **never modifies or replaces Xiaomi's built-in Redmi Security app**.
+
+## Phone par Download & Install kaise karein (How to Download & Install on Your Phone)
+
+> You cannot download a ready-made `.apk` straight onto your phone from this cloud web page because Android APK compilation requires JDK 17 + Android SDK on a computer.
+
+1. **PC / Laptop par ZIP download karein:** Download `InvisibleShield-Android.zip` from this workspace and extract it.
+2. **Android Studio mein build karein:** Open the extracted `InvisibleShield-Android` folder in Android Studio → wait for Gradle sync → click **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+3. **APK location:** `app/build/outputs/apk/debug/app-debug.apk`.
+4. **Phone par transfer & install karein:**
+   - **Option A (USB / Direct on phone):** Copy `app-debug.apk` to your Redmi phone (USB cable, Google Drive, or messaging app) → tap the `.apk` file in File Manager → allow **Install unknown apps** when HyperOS/MIUI asks → tap **Install**.
+   - **Option B (ADB):** Connect phone with USB debugging ON and run:
+     ```bash
+     adb devices
+     adb install -r app/build/outputs/apk/debug/app-debug.apk
+     ```
+5. **Redmi / HyperOS Post-Install Setup (Inside Invisible Shield → Settings):**
+   - Tap **Check / Request Notification Permission** (Android 13+).
+   - Tap **Notifications** and enable **Floating notifications** (banner pop-up) for `SAFE`, `NOT SURE`, and `RISKY` channels.
+   - Tap **AutoStart** and turn **ON** for Invisible Shield.
+   - Tap **Battery Saver** and select **No restrictions**.
+   - Turn **Real-time foreground monitor** **ON** and run one **Full Scan** from **Home**.
+
+## Command-Line Build
+
+If `gradlew` is not yet generated on your machine:
+```bash
+cd InvisibleShield-Android
+gradle wrapper --gradle-version 8.9
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+## Optional Threat Intelligence Feed Schema
+
+By default the local SHA-256 table is empty, so Threat Intelligence checks honestly report **NOT CHECKED**. Configure hashes manually in Settings or sync a trusted HTTPS JSON feed:
+```json
+{
+  "source": "My Trusted SHA-256 Feed",
+  "indicators": [
+    {
+      "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "label": "Example indicator label"
+    }
+  ]
+}
+```
+Only public SHA-256 hash lists are downloaded — APKs and installed package lists are never uploaded.
+
+## Android & Redmi / HyperOS Limitations
+
+- Ordinary Android apps cannot silently suspend, freeze, or isolate arbitrary third-party apps. True isolation requires Device Owner (`DevicePolicyManager.setPackagesSuspended`), OEM integration, or root.
+- Android 10–15 restricts apps from forcibly launching full-screen activities from the background while another app is active; Invisible Shield uses a high-priority heads-up notification that immediately opens the full-screen `ScanResultActivity` when tapped.
+- Does not modify or replace Xiaomi's built-in Security scanner.
+
+## Physical Device Test Matrix
+
+| # | Scenario | Status |
+|---|---|---|
+| 1 | Install Invisible Shield on Redmi phone | NOT TESTED |
+| 2 | Enable Notifications, Floating Banner, AutoStart & No Restrictions on HyperOS/MIUI | NOT TESTED |
+| 3 | Install a separate harmless test app | NOT TESTED |
+| 4 | Verify automatic installation event detection (without pressing Scan) | NOT TESTED |
+| 5 | Verify immediate scanning & result notification (SAFE / NOT SURE / RISKY) | NOT TESTED |
+| 6 | Tap notification and verify full-screen ScanResultActivity report | NOT TESTED |
+| 7 | Verify actual permissions, signing certificate & 12 checks displayed | NOT TESTED |
+| 8 | Verify NOT SURE app auto-added to quarantine review queue | NOT TESTED |
+| 9 | Verify RISKY app urgent warning & user-confirmed Uninstall button | NOT TESTED |
+| 10 | Update an installed app and verify automatic rescanning | NOT TESTED |
+| 11 | Restart phone and verify scan history persistence & monitor recovery | NOT TESTED |
+| 12 | Confirm built-in Xiaomi Redmi Security app remains untouched | NOT TESTED |

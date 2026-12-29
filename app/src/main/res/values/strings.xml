@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Invisible Shield</string>
+    <string name="channel_high_risk_name">RISKY App Security Alerts</string>
+    <string name="channel_high_risk_desc">Urgent alerts when an installed or updated app triggers high-risk security indicators.</string>
+    <string name="channel_uncertain_name">NOT SURE / Quarantine Alerts</string>
+    <string name="channel_uncertain_desc">Notifications when an app receives an uncertain risk score and is added to the quarantine review queue.</string>
+    <string name="channel_safe_name">SAFE / Post-Install Scan Results</string>
+    <string name="channel_safe_desc">Instant scan result notifications after installing or updating an app, similar to Xiaomi Redmi Security Scanner.</string>
+    <string name="channel_monitor_name">Package Install Monitor</string>
+    <string name="channel_monitor_desc">Ongoing status notification required by Android while real-time package installation monitoring is active.</string>
+</resources>

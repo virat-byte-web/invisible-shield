@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Required for an installed-application security scanner to enumerate visible packages -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Android 13+ (API 33+) runtime permission for post-install result & security alerts -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Needed to reschedule WorkManager reconciliation and optional monitor after reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Optional foreground monitor service for real-time dynamic PACKAGE_ADDED/REPLACED broadcasts -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Required on Android 9+ (API 28+) to launch the user-confirmed system uninstall dialog -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- Only used if the user explicitly configures an external SHA-256 threat intelligence feed -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Fallback package visibility declarations for launchable apps -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".InvisibleShieldApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.InvisibleShield"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.InvisibleShield"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Full-screen post-install security result screen (Xiaomi Redmi Security Scanner-style UX).
+            Opened immediately when the user taps the post-install security result notification.
+            Does NOT modify or replace Xiaomi's built-in Security app.
+        -->
+        <activity
+            android:name=".ScanResultActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.InvisibleShield"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!--
+            NOTE ON ANDROID 8.0+ (API 26+) & REDMI HYPEROS/MIUI RESTRICTIONS:
+            ACTION_PACKAGE_ADDED / ACTION_PACKAGE_REPLACED / ACTION_PACKAGE_FULLY_REMOVED
+            may be restricted for manifest-declared receivers depending on OS version and OEM policy.
+            Invisible Shield pairs this receiver with:
+            1) A user-toggleable PackageMonitorService registering a dynamic BroadcastReceiver.
+            2) Periodic WorkManager package snapshot reconciliation against Room DB.
+            3) Guided Redmi/HyperOS AutoStart & Battery Saver ("No restrictions") setup in Settings.
+        -->
+        <receiver
+            android:name=".receiver.PackageEventReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter android:priority="100">
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receiver.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".service.PackageMonitorService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local real-time monitoring of newly installed and updated Android applications for user-initiated security scanning." />
+        </service>
+
+    </application>
+</manifest>
