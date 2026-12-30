@@ -27,6 +27,14 @@ Before opening an unknown `http`/`https` link, Invisible Shield can inspect it l
 6. **Non-destructive upgrade:** Room database upgrades from `version = 1` to `version = 2` via `MIGRATION_1_2` (`scanned_links` + `blocked_domains`), keeping all existing app scan history, alerts, and quarantine records intact.
 7. **Honest Android limitation:** Ordinary Android apps cannot silently hijack every link click inside other apps. The user must choose **Invisible Shield Link Guard** in Default Apps / "Open with", or use **Share**.
 
+## App Lock & Fingerprint (v1.2.0)
+
+Protects Invisible Shield's scan history, blocked domains, and settings with per-device authentication (stored strictly in local `SharedPreferences` — no Room migration needed from v1.1.0):
+1. **Direct first-launch confirmation (no hunting in Settings):** On the first launch on any phone (yours or a friend's), `FirstLaunchFingerprintSetup` asks once whether to use **this phone's** fingerprint and runs 1 live `BiometricPrompt` scan to apply it directly — no forced backup PIN setup needed first. You can also skip and enable it later in **Settings → App Lock & Fingerprint** (with an optional 4–6 digit salted PBKDF2 backup PIN via `AppLockHasher.kt`).
+2. **Explicit per-device fingerprint confirmation:** Fingerprint unlock is OFF by default on every phone. Turning on **Use fingerprint first** shows a confirmation dialog asking whether to use **this phone's** enrolled fingerprint, then launches Android's real `BiometricPrompt` once to verify before saving. Nothing is copied or shared between phones (`allowBackup="false"`).
+3. **Honest biometric diagnostic:** Uses `BiometricManager` and `KeyguardManager.isDeviceSecure` to report accurately whether a fingerprint is ready, not enrolled yet, or unavailable on the OS, with a direct **Security Settings** button.
+4. **No lock-out:** Re-locks when returning from background (`onStop` → `onStart`, skipping screen rotation), automatically triggers `BiometricPrompt` when confirmed & enrolled, and always allows backup PIN fallback. `LinkGuardActivity` stays fast and unblocked so phishing links are still stopped immediately.
+
 
 ## Phone par Download & Install kaise karein (How to Download & Install on Your Phone)
 
@@ -101,4 +109,7 @@ Only public SHA-256 hash lists are downloaded — APKs and installed package lis
 | 14 | Open a safe HTTPS link via Link Guard and confirm auto-open into external browser without loop | NOT TESTED |
 | 15 | Open a suspicious/HTTP/phishing/shortened link via Link Guard and confirm Leave Site, Block Domain, and Open Anyway dialog | NOT TESTED |
 | 16 | Share a WhatsApp/SMS text containing a URL into Link Guard and verify extraction + scan | NOT TESTED |
-| 17 | Run `./gradlew testDebugUnitTest` including `UrlScannerTest` | NOT TESTED |
+| 17 | Run `./gradlew testDebugUnitTest` including `UrlScannerTest` and `AppLockHasherTest` | NOT TESTED |
+| 18 | Enable App Lock with backup PIN, close/reopen app, and verify PIN unlock works | NOT TESTED |
+| 19 | Confirm fingerprint dialog appears, requires 1 live scan before enabling, and stays OFF on cancel | NOT TESTED |
+| 20 | Verify clean installation on a second phone starts with fingerprint unlock OFF until confirmed there | NOT TESTED |

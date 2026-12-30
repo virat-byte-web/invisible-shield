@@ -11,6 +11,7 @@ import com.invisibleshield.data.local.ScanQueueEntity
 import com.invisibleshield.data.local.ScannedAppEntity
 import com.invisibleshield.data.local.ScannedLinkEntity
 import com.invisibleshield.data.local.SecurityAlertEntity
+import com.invisibleshield.security.AppLockHasher
 import com.invisibleshield.security.RiskLevel
 import com.invisibleshield.security.ScanTrigger
 import com.invisibleshield.service.PackageMonitorService
@@ -79,6 +80,23 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _autoOpenSafeLinks = MutableStateFlow(repo.preferences.autoOpenSafeLinks)
     val autoOpenSafeLinks: StateFlow<Boolean> = _autoOpenSafeLinks.asStateFlow()
+
+    private val _appLockEnabled = MutableStateFlow(repo.preferences.appLockEnabled)
+    val appLockEnabled: StateFlow<Boolean> = _appLockEnabled.asStateFlow()
+
+    private val _appLockUseFingerprint = MutableStateFlow(repo.preferences.appLockUseFingerprint)
+    val appLockUseFingerprint: StateFlow<Boolean> = _appLockUseFingerprint.asStateFlow()
+
+    private val _appLockFingerprintConfirmed = MutableStateFlow(repo.preferences.appLockFingerprintConfirmed)
+    val appLockFingerprintConfirmed: StateFlow<Boolean> = _appLockFingerprintConfirmed.asStateFlow()
+
+    private val _appLockSetupShown = MutableStateFlow(repo.preferences.appLockSetupShown)
+    val appLockSetupShown: StateFlow<Boolean> = _appLockSetupShown.asStateFlow()
+
+    private val _hasAppLockPin = MutableStateFlow(
+        repo.preferences.appLockPinHash.isNotEmpty() && repo.preferences.appLockPinSalt.isNotEmpty()
+    )
+    val hasAppLockPin: StateFlow<Boolean> = _hasAppLockPin.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -252,6 +270,86 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             "Link Guard will ask before opening even SAFE links."
         }
+    }
+
+    fun setAppLockPinAndEnable(pin: String): Boolean {
+        if (!AppLockHasher.isValidPinFormat(pin)) {
+            _statusMessage.value = "PIN must be 4 to 6 digits."
+            return false
+        }
+        val (hash, salt) = AppLockHasher.hashPin(pin)
+        repo.preferences.appLockPinHash = hash
+        repo.preferences.appLockPinSalt = salt
+        repo.preferences.appLockEnabled = true
+        repo.preferences.appLockSetupShown = true
+        _hasAppLockPin.value = true
+        _appLockEnabled.value = true
+        _appLockSetupShown.value = true
+        _statusMessage.value = "PIN saved & App Lock enabled."
+        return true
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        if (enabled && !_hasAppLockPin.value && !(_appLockUseFingerprint.value && _appLockFingerprintConfirmed.value)) {
+            _statusMessage.value = "Confirm fingerprint or set a backup PIN first."
+            return
+        }
+        repo.preferences.appLockEnabled = enabled
+        _appLockEnabled.value = enabled
+        _statusMessage.value = if (enabled) {
+            "App Lock enabled."
+        } else {
+            "App Lock turned off."
+        }
+    }
+
+    fun confirmAndEnableFingerprint() {
+        repo.preferences.appLockFingerprintConfirmed = true
+        repo.preferences.appLockUseFingerprint = true
+        repo.preferences.appLockEnabled = true
+        repo.preferences.appLockSetupShown = true
+        _appLockFingerprintConfirmed.value = true
+        _appLockUseFingerprint.value = true
+        _appLockEnabled.value = true
+        _appLockSetupShown.value = true
+        _statusMessage.value = "Fingerprint confirmed! Invisible Shield will ask for it directly on every open."
+    }
+
+    fun skipFirstLaunchLockSetup() {
+        repo.preferences.appLockSetupShown = true
+        _appLockSetupShown.value = true
+    }
+
+    fun disableFingerprintUnlock() {
+        repo.preferences.appLockUseFingerprint = false
+        repo.preferences.appLockFingerprintConfirmed = false
+        _appLockUseFingerprint.value = false
+        _appLockFingerprintConfirmed.value = false
+        if (!_hasAppLockPin.value) {
+            repo.preferences.appLockEnabled = false
+            _appLockEnabled.value = false
+            _statusMessage.value = "Fingerprint unlock & App Lock turned off."
+        } else {
+            _statusMessage.value = "Fingerprint unlock turned off. Backup PIN remains active."
+        }
+    }
+
+    fun resetAppLockIfUnavailable() {
+        repo.preferences.appLockEnabled = false
+        repo.preferences.appLockUseFingerprint = false
+        repo.preferences.appLockFingerprintConfirmed = false
+        _appLockEnabled.value = false
+        _appLockUseFingerprint.value = false
+        _appLockFingerprintConfirmed.value = false
+        _statusMessage.value = "App Lock reset because no fingerprint or backup PIN was available."
+    }
+
+    fun verifyAppLockPin(pin: String): Boolean {
+        return AppLockHasher.verifyPin(
+            pin = pin,
+            storedHashHex = repo.preferences.appLockPinHash,
+            storedSaltHex = repo.preferences.appLockPinSalt
+        )
     }
 
     fun blockDomain(domain: String) {

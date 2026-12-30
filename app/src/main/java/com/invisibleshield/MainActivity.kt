@@ -4,9 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
@@ -39,6 +39,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.invisibleshield.notify.SecurityNotifier
 import com.invisibleshield.ui.ShieldViewModel
+import com.invisibleshield.ui.components.AppLockGate
+import com.invisibleshield.ui.components.FirstLaunchFingerprintSetup
 import com.invisibleshield.ui.screens.AlertsScreen
 import com.invisibleshield.ui.screens.AppReportScreen
 import com.invisibleshield.ui.screens.AppsScreen
@@ -50,9 +52,10 @@ import com.invisibleshield.ui.theme.InvisibleShieldTheme
 
 private data class NavTab(val route: String, val label: String, val icon: ImageVector)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val pendingDeepLinkPackage = mutableStateOf<String?>(null)
+    private val isUnlocked = mutableStateOf(true)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -60,6 +63,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = (application as InvisibleShieldApp).repository.preferences
+        isUnlocked.value = !prefs.appLockEnabled
         pendingDeepLinkPackage.value = intent?.getStringExtra(SecurityNotifier.EXTRA_OPEN_PACKAGE)
 
         val tabs = listOf(
@@ -86,6 +91,12 @@ class MainActivity : ComponentActivity() {
                 val scannedLinks by vm.scannedLinks.collectAsState()
                 val blockedDomains by vm.blockedDomains.collectAsState()
                 val autoOpenSafeLinks by vm.autoOpenSafeLinks.collectAsState()
+                val appLockEnabled by vm.appLockEnabled.collectAsState()
+                val appLockUseFingerprint by vm.appLockUseFingerprint.collectAsState()
+                val appLockFingerprintConfirmed by vm.appLockFingerprintConfirmed.collectAsState()
+                val appLockSetupShown by vm.appLockSetupShown.collectAsState()
+                val hasAppLockPin by vm.hasAppLockPin.collectAsState()
+                val unlocked by isUnlocked
                 val searchQuery by vm.searchQuery.collectAsState()
                 val activeFilter by vm.appFilter.collectAsState()
                 val monitorEnabled by vm.monitorEnabled.collectAsState()
@@ -95,6 +106,37 @@ class MainActivity : ComponentActivity() {
                 val isBusy by vm.isBusy.collectAsState()
                 val statusMessage by vm.statusMessage.collectAsState()
                 val deepLinkPkg by pendingDeepLinkPackage
+
+                if (!appLockSetupShown && !appLockEnabled) {
+                    FirstLaunchFingerprintSetup(
+                        activity = this@MainActivity,
+                        onConfirmedFingerprint = {
+                            vm.confirmAndEnableFingerprint()
+                            isUnlocked.value = true
+                        },
+                        onSkip = {
+                            vm.skipFirstLaunchLockSetup()
+                            isUnlocked.value = true
+                        }
+                    )
+                    return@InvisibleShieldTheme
+                }
+
+                if (appLockEnabled && !unlocked) {
+                    AppLockGate(
+                        activity = this@MainActivity,
+                        useFingerprint = appLockUseFingerprint,
+                        fingerprintConfirmed = appLockFingerprintConfirmed,
+                        hasPin = hasAppLockPin,
+                        onVerifyPin = vm::verifyAppLockPin,
+                        onResetUnavailableLock = {
+                            vm.resetAppLockIfUnavailable()
+                            isUnlocked.value = true
+                        },
+                        onUnlocked = { isUnlocked.value = true }
+                    )
+                    return@InvisibleShieldTheme
+                }
 
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = backStackEntry?.destination?.route
@@ -227,6 +269,14 @@ class MainActivity : ComponentActivity() {
                                 includeSystemApps = includeSystem,
                                 threatFeedUrl = threatFeedUrl,
                                 threatIntelCount = threatIntelCount,
+                                appLockEnabled = appLockEnabled,
+                                appLockUseFingerprint = appLockUseFingerprint,
+                                appLockFingerprintConfirmed = appLockFingerprintConfirmed,
+                                hasAppLockPin = hasAppLockPin,
+                                onToggleAppLock = vm::setAppLockEnabled,
+                                onConfirmFingerprintEnabled = vm::confirmAndEnableFingerprint,
+                                onDisableFingerprint = vm::disableFingerprintUnlock,
+                                onSaveAppLockPin = vm::setAppLockPinAndEnable,
                                 onToggleMonitor = { enabled ->
                                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -267,6 +317,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val prefs = (application as InvisibleShieldApp).repository.preferences
+        if (prefs.appLockEnabled && !isChangingConfigurations) {
+            isUnlocked.value = false
         }
     }
 

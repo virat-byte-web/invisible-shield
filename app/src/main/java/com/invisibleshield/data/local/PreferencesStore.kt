@@ -31,6 +31,30 @@ class PreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_OPEN_SAFE_LINKS, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_OPEN_SAFE_LINKS, value).apply()
 
+    var appLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()
+
+    var appLockUseFingerprint: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK_USE_FINGERPRINT, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_USE_FINGERPRINT, value).apply()
+
+    var appLockFingerprintConfirmed: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK_FINGERPRINT_CONFIRMED, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_FINGERPRINT_CONFIRMED, value).apply()
+
+    var appLockSetupShown: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK_SETUP_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_SETUP_SHOWN, value).apply()
+
+    var appLockPinHash: String
+        get() = prefs.getString(KEY_APP_LOCK_PIN_HASH, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_APP_LOCK_PIN_HASH, value).apply()
+
+    var appLockPinSalt: String
+        get() = prefs.getString(KEY_APP_LOCK_PIN_SALT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_APP_LOCK_PIN_SALT, value).apply()
+
     companion object {
         private const val KEY_MONITOR_ENABLED = "monitor_service_enabled"
         private const val KEY_INCLUDE_SYSTEM_APPS = "include_system_apps"
@@ -38,5 +62,11 @@ class PreferencesStore(context: Context) {
         private const val KEY_LAST_FULL_SCAN = "last_full_scan_millis"
         private const val KEY_VISIBLE_APPS_COUNT = "visible_apps_count"
         private const val KEY_AUTO_OPEN_SAFE_LINKS = "auto_open_safe_links"
+        private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+        private const val KEY_APP_LOCK_USE_FINGERPRINT = "app_lock_use_fingerprint"
+        private const val KEY_APP_LOCK_FINGERPRINT_CONFIRMED = "app_lock_fingerprint_confirmed"
+        private const val KEY_APP_LOCK_SETUP_SHOWN = "app_lock_setup_shown"
+        private const val KEY_APP_LOCK_PIN_HASH = "app_lock_pin_hash"
+        private const val KEY_APP_LOCK_PIN_SALT = "app_lock_pin_salt"
     }
 }

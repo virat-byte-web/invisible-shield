@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -16,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import com.invisibleshield.ui.theme.RiskHighColor
+import com.invisibleshield.ui.theme.RiskLowColor
+import com.invisibleshield.ui.theme.RiskUncertainColor
+import com.invisibleshield.util.BiometricAvailability
+import com.invisibleshield.util.BiometricHelper
 import com.invisibleshield.util.XiaomiCompatibilityHelper
 
 @Composable
@@ -35,6 +45,14 @@ fun SettingsScreen(
     includeSystemApps: Boolean,
     threatFeedUrl: String,
     threatIntelCount: Int,
+    appLockEnabled: Boolean,
+    appLockUseFingerprint: Boolean,
+    appLockFingerprintConfirmed: Boolean,
+    hasAppLockPin: Boolean,
+    onToggleAppLock: (Boolean) -> Unit,
+    onConfirmFingerprintEnabled: () -> Unit,
+    onDisableFingerprint: () -> Unit,
+    onSaveAppLockPin: (String) -> Boolean,
     onToggleMonitor: (Boolean) -> Unit,
     onToggleSystemApps: (Boolean) -> Unit,
     onThreatFeedUrlChange: (String) -> Unit,
@@ -46,10 +64,159 @@ fun SettingsScreen(
     val context = LocalContext.current
     var manualHash by remember { mutableStateOf("") }
     var manualLabel by remember { mutableStateOf("") }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showFingerprintConfirmDialog by remember { mutableStateOf(false) }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var bioTestMessage by remember { mutableStateOf<String?>(null) }
+
     val osSummary = remember { XiaomiCompatibilityHelper.detectedOsSummary() }
     val isXiaomi = remember { XiaomiCompatibilityHelper.isXiaomiDevice() }
     val batteryExempt = remember(monitorEnabled) {
         XiaomiCompatibilityHelper.isIgnoringBatteryOptimizations(context)
+    }
+    val biometricStatus = remember(appLockEnabled) {
+        BiometricHelper.checkAvailability(context)
+    }
+    val deviceLockSecure = remember(appLockEnabled) {
+        BiometricHelper.isDeviceLockScreenSecure(context)
+    }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPinDialog = false
+                pinError = null
+                newPin = ""
+                confirmPin = ""
+            },
+            title = { Text(if (hasAppLockPin) "Change Backup PIN" else "Set Backup PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choose a 4–6 digit backup PIN so you can always unlock Invisible Shield even if fingerprint is unavailable.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= 6 && it.all { c -> c in '0'..'9' }) newPin = it },
+                        label = { Text("New PIN (4–6 digits)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { if (it.length <= 6 && it.all { c -> c in '0'..'9' }) confirmPin = it },
+                        label = { Text("Confirm PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    pinError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = RiskHighColor)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            newPin.length !in 4..6 -> pinError = "PIN must be 4 to 6 digits."
+                            newPin != confirmPin -> pinError = "PINs do not match."
+                            onSaveAppLockPin(newPin) -> {
+                                showPinDialog = false
+                                newPin = ""
+                                confirmPin = ""
+                                pinError = null
+                            }
+                        }
+                    }
+                ) {
+                    Text("Save & Lock")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPinDialog = false
+                        newPin = ""
+                        confirmPin = ""
+                        pinError = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showFingerprintConfirmDialog) {
+        val freshStatus = BiometricHelper.checkAvailability(context)
+        AlertDialog(
+            onDismissRequest = { showFingerprintConfirmDialog = false },
+            title = { Text("Confirm This Phone's Fingerprint") },
+            text = {
+                Text(
+                    if (freshStatus.canPrompt) {
+                        "Are you sure you want to use THIS phone's enrolled fingerprint to lock and unlock Invisible Shield?\n\n" +
+                            "Each phone only uses its own local fingerprint sensor — no fingerprint data is saved, copied, or shared with other phones. " +
+                            "Tap 'Confirm & Verify' to scan your fingerprint once before applying."
+                    } else {
+                        "${freshStatus.title}: ${freshStatus.detail}\n\n" +
+                            "Fingerprint unlock cannot be enabled until a fingerprint is enrolled on this phone. Your backup PIN stays active."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                if (freshStatus.canPrompt) {
+                    Button(
+                        onClick = {
+                            showFingerprintConfirmDialog = false
+                            val host = context as? FragmentActivity
+                            if (host != null) {
+                                BiometricHelper.showFingerprintPrompt(
+                                    activity = host,
+                                    title = "Confirm Fingerprint for App Lock",
+                                    subtitle = "Scan your finger once to enable fingerprint unlock on this phone",
+                                    negativeButtonText = "Cancel",
+                                    onAuthenticated = {
+                                        onConfirmFingerprintEnabled()
+                                        bioTestMessage = "Fingerprint confirmed and enabled on this phone."
+                                    },
+                                    onError = { err ->
+                                        bioTestMessage = "Fingerprint not applied: $err"
+                                    }
+                                )
+                            } else {
+                                bioTestMessage = "Could not start fingerprint prompt."
+                            }
+                        }
+                    ) {
+                        Text("Confirm & Verify")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            showFingerprintConfirmDialog = false
+                            BiometricHelper.openBiometricEnrollSettings(context)
+                        }
+                    ) {
+                        Text("Open Security Settings")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFingerprintConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     LazyColumn(
@@ -59,6 +226,129 @@ fun SettingsScreen(
     ) {
         item {
             Text("Settings & Privacy", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("App Lock & Fingerprint", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Lock Invisible Shield on open", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Ask for your fingerprint (or backup PIN) every time you open Invisible Shield.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = appLockEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    when {
+                                        biometricStatus.canPrompt && !appLockFingerprintConfirmed -> showFingerprintConfirmDialog = true
+                                        !hasAppLockPin && !(appLockUseFingerprint && appLockFingerprintConfirmed) -> showPinDialog = true
+                                        else -> onToggleAppLock(true)
+                                    }
+                                } else {
+                                    onToggleAppLock(false)
+                                }
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Use fingerprint first", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (appLockUseFingerprint && appLockFingerprintConfirmed) {
+                                    "Confirmed for this phone only. Asks for this phone's fingerprint before PIN."
+                                } else {
+                                    "Off by default on every phone. Requires confirmation + 1 fingerprint scan before enabling."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = appLockUseFingerprint && appLockFingerprintConfirmed,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable) {
+                                    showFingerprintConfirmDialog = true
+                                } else {
+                                    onDisableFingerprint()
+                                }
+                            },
+                            enabled = appLockEnabled
+                        )
+                    }
+                    Text(
+                        text = "Sensor status: ${biometricStatus.title} · Phone screen lock: ${if (deviceLockSecure) "ON" else "OFF"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            biometricStatus == BiometricAvailability.READY -> RiskLowColor
+                            !deviceLockSecure -> RiskHighColor
+                            else -> RiskUncertainColor
+                        }
+                    )
+                    Text(
+                        text = biometricStatus.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    bioTestMessage?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showPinDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (hasAppLockPin) "Change PIN" else "Set Backup PIN")
+                        }
+                        OutlinedButton(
+                            onClick = { BiometricHelper.openBiometricEnrollSettings(context) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Security Settings")
+                        }
+                    }
+                    if (biometricStatus.canPrompt) {
+                        OutlinedButton(
+                            onClick = {
+                                val host = context as? FragmentActivity
+                                if (host != null) {
+                                    BiometricHelper.showFingerprintPrompt(
+                                        activity = host,
+                                        title = "Test Fingerprint",
+                                        subtitle = "Verify your fingerprint sensor works with Invisible Shield",
+                                        negativeButtonText = "Cancel",
+                                        onAuthenticated = { bioTestMessage = "Fingerprint verified successfully." },
+                                        onError = { err -> bioTestMessage = err }
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Test Fingerprint Prompt")
+                        }
+                    }
+                }
+            }
         }
 
         item {
