@@ -27,11 +27,16 @@ class PreferencesStore(context: Context) {
         get() = prefs.getInt(KEY_VISIBLE_APPS_COUNT, 0)
         set(value) = prefs.edit().putInt(KEY_VISIBLE_APPS_COUNT, value).apply()
 
+    var autoOpenSafeLinks: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_OPEN_SAFE_LINKS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_OPEN_SAFE_LINKS, value).apply()
+
     companion object {
         private const val KEY_MONITOR_ENABLED = "monitor_service_enabled"
         private const val KEY_INCLUDE_SYSTEM_APPS = "include_system_apps"
         private const val KEY_THREAT_FEED_URL = "threat_intel_feed_url"
         private const val KEY_LAST_FULL_SCAN = "last_full_scan_millis"
         private const val KEY_VISIBLE_APPS_COUNT = "visible_apps_count"
+        private const val KEY_AUTO_OPEN_SAFE_LINKS = "auto_open_safe_links"
     }
 }

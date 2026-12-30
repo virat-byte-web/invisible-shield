@@ -3,20 +3,24 @@ package com.invisibleshield.data
 import android.content.Context
 import android.os.Build
 import com.google.gson.Gson
+import com.invisibleshield.data.local.BlockedDomainEntity
 import com.invisibleshield.data.local.ObservationRecordEntity
 import com.invisibleshield.data.local.PreferencesStore
 import com.invisibleshield.data.local.ScanHistoryEntity
 import com.invisibleshield.data.local.ScanQueueEntity
 import com.invisibleshield.data.local.ScannedAppEntity
+import com.invisibleshield.data.local.ScannedLinkEntity
 import com.invisibleshield.data.local.SecurityAlertEntity
 import com.invisibleshield.data.local.ShieldDatabase
 import com.invisibleshield.notify.SecurityNotifier
+import com.invisibleshield.security.LinkAssessment
 import com.invisibleshield.security.PackageScanner
 import com.invisibleshield.security.QuarantineStatus
 import com.invisibleshield.security.RiskAssessment
 import com.invisibleshield.security.RiskLevel
 import com.invisibleshield.security.ScanTrigger
 import com.invisibleshield.security.ThreatIntelProvider
+import com.invisibleshield.security.UrlScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -41,6 +45,8 @@ class ShieldRepository(
     val activeQueue: Flow<List<ScanQueueEntity>> = database.scanQueueDao().observeActiveQueue()
     val recentHistory: Flow<List<ScanHistoryEntity>> = database.scanHistoryDao().observeRecent()
     val threatIntelCount: Flow<Int> = database.threatIntelDao().observeCount()
+    val scannedLinks: Flow<List<ScannedLinkEntity>> = database.scannedLinkDao().observeAll()
+    val blockedDomains: Flow<List<BlockedDomainEntity>> = database.blockedDomainDao().observeAll()
 
     fun observeApp(packageName: String): Flow<ScannedAppEntity?> =
         database.scannedAppDao().observeByPackage(packageName)
@@ -332,12 +338,79 @@ class ShieldRepository(
         database.securityAlertDao().markAllRead()
     }
 
+    suspend fun scanAndRecordLink(
+        rawUrl: String,
+        source: String,
+        initialAction: String = "SCANNED"
+    ): Pair<Long, LinkAssessment> = withContext(Dispatchers.IO) {
+        val blocked = database.blockedDomainDao().getAllDomains().toSet()
+        val threatCount = database.threatIntelDao().count()
+        val assessment = UrlScanner.evaluate(
+            rawInput = rawUrl,
+            blockedDomains = blocked,
+            threatFeedConfigured = threatCount > 0,
+            threatFeedMatchLabel = null
+        )
+        val now = System.currentTimeMillis()
+        val recordId = database.scannedLinkDao().insert(
+            ScannedLinkEntity(
+                url = assessment.normalizedUrl.ifEmpty { rawUrl },
+                host = assessment.host.ifEmpty { "invalid" },
+                riskScore = assessment.score,
+                riskLevel = assessment.riskLevel.name,
+                summaryStatement = assessment.summaryStatement,
+                checksJson = gson.toJson(assessment.checks),
+                factorsJson = gson.toJson(assessment.factors),
+                source = source,
+                actionTaken = initialAction,
+                scannedAtMillis = now
+            )
+        )
+        if (assessment.riskLevel != RiskLevel.LOW_RISK) {
+            database.securityAlertDao().insert(
+                SecurityAlertEntity(
+                    packageName = assessment.host.ifEmpty { "link-guard" },
+                    appLabel = assessment.host.ifEmpty { "Suspicious Link" },
+                    riskLevel = assessment.riskLevel.name,
+                    riskScore = assessment.score,
+                    title = "${assessment.riskLevel.displayLabel} Link: ${assessment.host.ifEmpty { "Unknown" }}",
+                    message = assessment.summaryStatement,
+                    createdAtMillis = now
+                )
+            )
+        }
+        recordId to assessment
+    }
+
+    suspend fun updateLinkAction(id: Long, action: String) = withContext(Dispatchers.IO) {
+        if (id > 0L) database.scannedLinkDao().updateAction(id, action)
+    }
+
+    suspend fun blockDomain(domain: String, reason: String = "Blocked by user") = withContext(Dispatchers.IO) {
+        val normalized = domain.trim().lowercase().removePrefix("https://").removePrefix("http://")
+            .substringBefore('/').substringBefore('?').substringBefore(':').trimEnd('.')
+        if (normalized.isNotEmpty()) {
+            database.blockedDomainDao().insert(
+                BlockedDomainEntity(
+                    domain = normalized,
+                    reason = reason.ifBlank { "Blocked by user" },
+                    addedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun unblockDomain(domain: String) = withContext(Dispatchers.IO) {
+        database.blockedDomainDao().delete(domain)
+    }
+
     suspend fun clearAllLocalHistory() = withContext(Dispatchers.IO) {
         database.scannedAppDao().deleteAll()
         database.scanHistoryDao().deleteAll()
         database.observationDao().deleteAll()
         database.securityAlertDao().deleteAll()
         database.scanQueueDao().deleteAll()
+        database.scannedLinkDao().deleteAll()
         preferences.lastFullScanAtMillis = 0L
     }
 

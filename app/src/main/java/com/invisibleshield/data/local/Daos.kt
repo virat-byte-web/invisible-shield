@@ -147,3 +147,36 @@ interface ThreatIntelDao {
     @Query("DELETE FROM threat_intel_hashes")
     suspend fun deleteAll()
 }
+
+@Dao
+interface ScannedLinkDao {
+    @Query("SELECT * FROM scanned_links ORDER BY scannedAtMillis DESC LIMIT 100")
+    fun observeAll(): Flow<List<ScannedLinkEntity>>
+
+    @Insert
+    suspend fun insert(entry: ScannedLinkEntity): Long
+
+    @Query("UPDATE scanned_links SET actionTaken = :action WHERE id = :id")
+    suspend fun updateAction(id: Long, action: String)
+
+    @Query("DELETE FROM scanned_links")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface BlockedDomainDao {
+    @Query("SELECT * FROM blocked_domains ORDER BY addedAtMillis DESC")
+    fun observeAll(): Flow<List<BlockedDomainEntity>>
+
+    @Query("SELECT domain FROM blocked_domains")
+    suspend fun getAllDomains(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: BlockedDomainEntity)
+
+    @Query("DELETE FROM blocked_domains WHERE domain = :domain")
+    suspend fun delete(domain: String)
+
+    @Query("DELETE FROM blocked_domains")
+    suspend fun deleteAll()
+}

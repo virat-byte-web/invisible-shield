@@ -4,10 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.invisibleshield.InvisibleShieldApp
+import com.invisibleshield.data.local.BlockedDomainEntity
 import com.invisibleshield.data.local.ObservationRecordEntity
 import com.invisibleshield.data.local.ScanHistoryEntity
 import com.invisibleshield.data.local.ScanQueueEntity
 import com.invisibleshield.data.local.ScannedAppEntity
+import com.invisibleshield.data.local.ScannedLinkEntity
 import com.invisibleshield.data.local.SecurityAlertEntity
 import com.invisibleshield.security.RiskLevel
 import com.invisibleshield.security.ScanTrigger
@@ -68,6 +70,15 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
 
     val threatIntelCount: StateFlow<Int> = repo.threatIntelCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val scannedLinks: StateFlow<List<ScannedLinkEntity>> = repo.scannedLinks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val blockedDomains: StateFlow<List<BlockedDomainEntity>> = repo.blockedDomains
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _autoOpenSafeLinks = MutableStateFlow(repo.preferences.autoOpenSafeLinks)
+    val autoOpenSafeLinks: StateFlow<Boolean> = _autoOpenSafeLinks.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -231,6 +242,30 @@ class ShieldViewModel(application: Application) : AndroidViewModel(application) 
     fun setIncludeSystemApps(include: Boolean) {
         repo.preferences.includeSystemAppsInDashboard = include
         _includeSystemApps.value = include
+    }
+
+    fun setAutoOpenSafeLinks(enabled: Boolean) {
+        repo.preferences.autoOpenSafeLinks = enabled
+        _autoOpenSafeLinks.value = enabled
+        _statusMessage.value = if (enabled) {
+            "SAFE links will automatically open in your browser."
+        } else {
+            "Link Guard will ask before opening even SAFE links."
+        }
+    }
+
+    fun blockDomain(domain: String) {
+        viewModelScope.launch {
+            repo.blockDomain(domain)
+            _statusMessage.value = "Blocked domain locally: ${domain.trim()}"
+        }
+    }
+
+    fun unblockDomain(domain: String) {
+        viewModelScope.launch {
+            repo.unblockDomain(domain)
+            _statusMessage.value = "Removed from blocked domains: $domain"
+        }
     }
 
     fun updateThreatFeedUrl(url: String) {

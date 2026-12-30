@@ -100,3 +100,28 @@ data class ThreatIntelHashEntity(
     val sourceName: String,
     val addedAtMillis: Long
 )
+
+@Entity(
+    tableName = "scanned_links",
+    indices = [Index("scannedAtMillis"), Index("host")]
+)
+data class ScannedLinkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val url: String,
+    val host: String,
+    val riskScore: Int,
+    val riskLevel: String,
+    val summaryStatement: String,
+    val checksJson: String,
+    val factorsJson: String,
+    val source: String, // LINK_INTERCEPT, SHARED_TEXT, MANUAL_CHECK
+    val actionTaken: String, // AUTO_OPENED, LEFT_SITE, OPENED_ANYWAY, BLOCKED, SCANNED
+    val scannedAtMillis: Long
+)
+
+@Entity(tableName = "blocked_domains")
+data class BlockedDomainEntity(
+    @PrimaryKey val domain: String,
+    val reason: String,
+    val addedAtMillis: Long
+)

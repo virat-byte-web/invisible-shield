@@ -53,5 +53,5 @@ jobs:
           else
             gh release create "$TAG" InvisibleShield-debug.apk \
               --title "Invisible Shield APK (Latest Build)" \
-              --notes "Download InvisibleShield-debug.apk directly to your Android phone and install."
+              --notes "Tap InvisibleShield-debug.apk to download directly to your Android / Redmi phone and install. Physical device tests are NOT executed in CI."
           fi

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Badge
@@ -43,6 +43,7 @@ import com.invisibleshield.ui.screens.AlertsScreen
 import com.invisibleshield.ui.screens.AppReportScreen
 import com.invisibleshield.ui.screens.AppsScreen
 import com.invisibleshield.ui.screens.DashboardScreen
+import com.invisibleshield.ui.screens.LinkGuardScreen
 import com.invisibleshield.ui.screens.QuarantineScreen
 import com.invisibleshield.ui.screens.SettingsScreen
 import com.invisibleshield.ui.theme.InvisibleShieldTheme
@@ -64,8 +65,8 @@ class MainActivity : ComponentActivity() {
         val tabs = listOf(
             NavTab("dashboard", "Home", Icons.Outlined.Dashboard),
             NavTab("apps", "Apps", Icons.Outlined.Apps),
+            NavTab("links", "Links", Icons.Outlined.Link),
             NavTab("quarantine", "Quarantine", Icons.Outlined.Shield),
-            NavTab("alerts", "Alerts", Icons.Outlined.Notifications),
             NavTab("settings", "Settings", Icons.Outlined.Settings)
         )
 
@@ -82,6 +83,9 @@ class MainActivity : ComponentActivity() {
                 val allAlerts by vm.alerts.collectAsState()
                 val unreadAlerts by vm.unreadAlertsCount.collectAsState()
                 val observations by vm.activeObservations.collectAsState()
+                val scannedLinks by vm.scannedLinks.collectAsState()
+                val blockedDomains by vm.blockedDomains.collectAsState()
+                val autoOpenSafeLinks by vm.autoOpenSafeLinks.collectAsState()
                 val searchQuery by vm.searchQuery.collectAsState()
                 val activeFilter by vm.appFilter.collectAsState()
                 val monitorEnabled by vm.monitorEnabled.collectAsState()
@@ -129,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         icon = {
                                             val badgeCount = when (tab.route) {
-                                                "alerts" -> unreadAlerts
+                                                "dashboard" -> unreadAlerts
                                                 "quarantine" -> observations.size
                                                 else -> 0
                                             }
@@ -154,6 +158,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(padding)
                     ) {
                         composable("dashboard") {
+                            val allApps = vm.installedApps.collectAsState().value
                             DashboardScreen(
                                 metrics = metrics,
                                 recentInstalls = recentInstalls,
@@ -162,7 +167,13 @@ class MainActivity : ComponentActivity() {
                                 monitorEnabled = monitorEnabled,
                                 onRunFullScan = { vm.triggerFullScan() },
                                 onReconcileNow = { vm.reconcileNow() },
-                                onOpenApp = { pkg -> navController.navigate("report/$pkg") },
+                                onOpenApp = { pkg ->
+                                    if (allApps.any { it.packageName == pkg }) {
+                                        navController.navigate("report/$pkg")
+                                    } else {
+                                        navController.navigate("links")
+                                    }
+                                },
                                 onOpenQuarantine = { navController.navigate("quarantine") },
                                 onOpenAlerts = { navController.navigate("alerts") }
                             )
@@ -177,6 +188,16 @@ class MainActivity : ComponentActivity() {
                                 onOpenApp = { pkg -> navController.navigate("report/$pkg") }
                             )
                         }
+                        composable("links") {
+                            LinkGuardScreen(
+                                scannedLinks = scannedLinks,
+                                blockedDomains = blockedDomains,
+                                autoOpenSafeLinks = autoOpenSafeLinks,
+                                onToggleAutoOpenSafe = vm::setAutoOpenSafeLinks,
+                                onBlockDomain = vm::blockDomain,
+                                onUnblockDomain = vm::unblockDomain
+                            )
+                        }
                         composable("quarantine") {
                             QuarantineScreen(
                                 observations = observations,
@@ -186,9 +207,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("alerts") {
+                            val allApps = vm.installedApps.collectAsState().value
                             AlertsScreen(
                                 alerts = allAlerts,
-                                onOpenApp = { pkg -> navController.navigate("report/$pkg") },
+                                onOpenApp = { pkg ->
+                                    if (allApps.any { it.packageName == pkg }) {
+                                        navController.navigate("report/$pkg")
+                                    } else {
+                                        navController.navigate("links")
+                                    }
+                                },
                                 onMarkRead = vm::markAlertRead,
                                 onMarkAllRead = vm::markAllAlertsRead
                             )

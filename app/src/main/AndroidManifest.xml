@@ -23,11 +23,21 @@
     <!-- Only used if the user explicitly configures an external SHA-256 threat intelligence feed -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Fallback package visibility declarations for launchable apps -->
+    <!-- Package visibility for launchable apps and external web browsers (to forward SAFE links safely) -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
         </intent>
     </queries>
 
@@ -51,11 +61,11 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            </intent>
         </activity>
 
         <!--
-            Full-screen post-install security result screen (Xiaomi Redmi Security Scanner-style UX).
+            Full-screen post-install security result screen, inspired by Xiaomi Redmi Security Scanner.
             Opened immediately when the user taps the post-install security result notification.
             Does NOT modify or replace Xiaomi's built-in Security app.
         -->
@@ -67,14 +77,34 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!--
-            NOTE ON ANDROID 8.0+ (API 26+) & REDMI HYPEROS/MIUI RESTRICTIONS:
-            ACTION_PACKAGE_ADDED / ACTION_PACKAGE_REPLACED / ACTION_PACKAGE_FULLY_REMOVED
-            may be restricted for manifest-declared receivers depending on OS version and OEM policy.
-            Invisible Shield pairs this receiver with:
-            1) A user-toggleable PackageMonitorService registering a dynamic BroadcastReceiver.
-            2) Periodic WorkManager package snapshot reconciliation against Room DB.
-            3) Guided Redmi/HyperOS AutoStart & Battery Saver ("No restrictions") setup in Settings.
+            Link Guard interceptor activity:
+            1) Handles tapped http/https links when user chooses Invisible Shield (or sets it as default).
+            2) Handles shared text/links from WhatsApp, SMS, Telegram, etc. via ACTION_SEND.
+            Safe links automatically forward to the user's real browser (excluding Invisible Shield
+            to avoid loops). Suspicious/risky links block auto-open and present "Leave Site".
         -->
+        <activity
+            android:name=".LinkGuardActivity"
+            android:exported="true"
+            android:label="@string/link_guard_label"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.InvisibleShield"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".receiver.PackageEventReceiver"
             android:enabled="true"

@@ -16,6 +16,18 @@ Whenever a new app is installed or updated:
 4. Tapping the notification opens the dedicated full-screen **`ScanResultActivity`** showing the color-coded result banner, actual permission findings, signing certificate info, all 12 security checks (`PASSED` / `WARNING` / `FAILED` / `NOT CHECKED`), and genuine Android actions.
 5. Invisible Shield **never modifies or replaces Xiaomi's built-in Redmi Security app**.
 
+## Link Guard (v1.1.0) — Unknown Link Scanner
+
+Before opening an unknown `http`/`https` link, Invisible Shield can inspect it locally on-device:
+1. **`LinkGuardActivity`** handles `ACTION_VIEW` (`http`/`https`) when selected as default Browser / Open With, plus `ACTION_SEND` (`text/plain`) when a user shares a WhatsApp/SMS message containing a link.
+2. **`UrlScanner.kt`** runs 10 pure-Kotlin local checks (HTTPS vs HTTP, local blocklist, `@` deception, raw/hex/int IP host, punycode/Unicode homograph, URL shorteners → `NOT SURE`, brand impersonation, suspicious TLD/subdomains, phishing keywords/`.apk` download lure, and non-standard port/obfuscation). External online threat-intelligence feeds are honestly reported as **`NOT CHECKED`** unless configured.
+3. **SAFE (`LOW_RISK`)** links automatically open in the user's real external browser (explicitly excluding Invisible Shield to prevent intent loops) when **Auto-open SAFE links** is enabled.
+4. **NOT SURE (`UNCERTAIN`)** and **RISKY (`HIGH_RISK`)** links are stopped before opening and display a full-screen warning with **Leave Site (Stay Safe)**, **Block Domain & Leave**, and confirmation-gated **Open Anyway (Not Recommended)**.
+5. **`LinkGuardScreen`** (the **Links** tab) provides manual link checking, auto-open toggle, Default Apps Settings shortcut, local Blocked Domains management, and scan history.
+6. **Non-destructive upgrade:** Room database upgrades from `version = 1` to `version = 2` via `MIGRATION_1_2` (`scanned_links` + `blocked_domains`), keeping all existing app scan history, alerts, and quarantine records intact.
+7. **Honest Android limitation:** Ordinary Android apps cannot silently hijack every link click inside other apps. The user must choose **Invisible Shield Link Guard** in Default Apps / "Open with", or use **Share**.
+
+
 ## Phone par Download & Install kaise karein (How to Download & Install on Your Phone)
 
 > You cannot download a ready-made `.apk` straight onto your phone from this cloud web page because Android APK compilation requires JDK 17 + Android SDK on a computer.
@@ -85,3 +97,8 @@ Only public SHA-256 hash lists are downloaded — APKs and installed package lis
 | 10 | Update an installed app and verify automatic rescanning | NOT TESTED |
 | 11 | Restart phone and verify scan history persistence & monitor recovery | NOT TESTED |
 | 12 | Confirm built-in Xiaomi Redmi Security app remains untouched | NOT TESTED |
+| 13 | Upgrade from v1.0 (versionCode 1) to v1.1.0 (versionCode 2) and confirm old history preserved via Room MIGRATION_1_2 | NOT TESTED |
+| 14 | Open a safe HTTPS link via Link Guard and confirm auto-open into external browser without loop | NOT TESTED |
+| 15 | Open a suspicious/HTTP/phishing/shortened link via Link Guard and confirm Leave Site, Block Domain, and Open Anyway dialog | NOT TESTED |
+| 16 | Share a WhatsApp/SMS text containing a URL into Link Guard and verify extraction + scan | NOT TESTED |
+| 17 | Run `./gradlew testDebugUnitTest` including `UrlScannerTest` | NOT TESTED |
